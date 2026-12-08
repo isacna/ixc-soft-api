@@ -1,7 +1,13 @@
 name: Publish to npm
 
-# Publica só a partir de uma tag vX.Y.Z. Sem workflow_dispatch: não há como
-# publicar um commit arbitrário pela interface/API.
+# Publicação em duas etapas (staged publishing):
+#   1. Este workflow, a partir de uma tag vX.Y.Z, envia a versão ao npm em modo
+#      "staged": ela fica reservada no registro, mas ainda não é instalável.
+#   2. Um mantenedor aprova com 2FA em npmjs.com → pacote → Staged Packages
+#      (ou `npm stage approve <stage-id>`). Só então a versão fica pública.
+# Assim, quem comprometer o GitHub não publica sozinho: falta o 2FA do npm.
+#
+# Sem workflow_dispatch: não há como enviar um commit arbitrário pela interface/API.
 on:
   push:
     tags:
@@ -14,14 +20,14 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Crie o environment "npm-publish" com revisor obrigatório (Settings →
-    # Environments): quem conseguir dar push numa tag ainda precisa da sua
-    # aprovação manual para publicar.
+    # Environment com revisor obrigatório (Settings → Environments): quem
+    # conseguir dar push numa tag ainda precisa de aprovação manual para o job rodar.
     environment: npm-publish
     permissions:
       contents: read
       # Trusted publishing (OIDC): o npm emite uma credencial de curta duração
       # para este workflow. Não existe NPM_TOKEN de longa duração para roubar.
+      # No npmjs.com, o trusted publisher deve permitir só `npm stage publish`.
       id-token: write
 
     steps:
@@ -34,7 +40,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24 # npm >= 11.5.1, exigido pelo trusted publishing
+          node-version: 24 # traz npm >= 11.15.0, exigido pelo staged publishing
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
@@ -68,13 +74,30 @@ jobs:
       - name: Build and test
         run: npm test
 
-      - name: Conferir versão do npm (trusted publishing exige >= 11.5.1)
+      - name: Conferir versão do npm (staged publishing exige >= 11.15.0)
         run: |
           node -e '
-            const [a, b, c] = process.argv[1].split(".").map(Number);
-            const ok = a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1)));
-            if (!ok) { console.error("npm " + process.argv[1] + " é antigo demais para trusted publishing"); process.exit(1); }
+            const [a, b] = process.argv[1].split(".").map(Number);
+            const ok = a > 11 || (a === 11 && b >= 15);
+            if (!ok) { console.error("npm " + process.argv[1] + " é antigo demais para npm stage publish"); process.exit(1); }
           ' "$(npm --version)"
 
-      - name: Publish
-        run: npm publish --access public --ignore-scripts
+      - name: Enviar ao npm em modo staged
+        env:
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
+        run: npm stage publish --access public
+
+      - name: Como concluir a publicação
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          {
+            echo "### $TAG enviada ao npm em modo staged"
+            echo
+            echo "A versão **ainda não está pública**. Para publicar, aprove com 2FA:"
+            echo
+            echo "- npmjs.com → api-ixc-soft → aba **Staged Packages** → **Approve**; ou"
+            echo "- pelo terminal: npm stage list api-ixc-soft, depois npm stage approve STAGE_ID"
+            echo
+            echo "Para inspecionar o tarball antes de aprovar: npm stage download STAGE_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
