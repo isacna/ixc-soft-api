@@ -1,35 +1,80 @@
-name: Deploy and Publish to npmjs
+name: Publish to npm
 
+# Publica só a partir de uma tag vX.Y.Z. Sem workflow_dispatch: não há como
+# publicar um commit arbitrário pela interface/API.
 on:
   push:
     tags:
       - 'v*.*.*'
-  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Crie o environment "npm-publish" com revisor obrigatório (Settings →
+    # Environments): quem conseguir dar push numa tag ainda precisa da sua
+    # aprovação manual para publicar.
+    environment: npm-publish
     permissions:
       contents: read
+      # Trusted publishing (OIDC): o npm emite uma credencial de curta duração
+      # para este workflow. Não existe NPM_TOKEN de longa duração para roubar.
+      id-token: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
-          cache: npm
+          node-version: 24 # npm >= 11.5.1, exigido pelo trusted publishing
           registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Conferir tag, versão e origem do commit
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "Tag $TAG não corresponde à versão $VERSION do package.json" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "O commit da tag não está na branch main" >&2
+            exit 1
+          fi
+          node -e '
+            const s = require("./package.json").scripts ?? {};
+            const bad = ["preinstall", "install", "postinstall", "prepare"].filter((k) => k in s);
+            if (bad.length) { console.error("Scripts de instalação proibidos: " + bad.join(", ")); process.exit(1); }
+          '
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
-      - name: Build package
-        run: npm run build
+      - name: Verificar dependências
+        run: |
+          npm audit signatures
+          npm audit --audit-level=moderate
 
-      - name: Publish to npmjs
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Build and test
+        run: npm test
+
+      - name: Conferir versão do npm (trusted publishing exige >= 11.5.1)
+        run: |
+          node -e '
+            const [a, b, c] = process.argv[1].split(".").map(Number);
+            const ok = a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1)));
+            if (!ok) { console.error("npm " + process.argv[1] + " é antigo demais para trusted publishing"); process.exit(1); }
+          ' "$(npm --version)"
+
+      - name: Publish
+        run: npm publish --access public --ignore-scripts

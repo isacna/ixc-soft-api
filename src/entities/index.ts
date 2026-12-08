@@ -1,10 +1,13 @@
-import { boletoEntity } from "./boleto";
-import { clienteEntity } from "./cliente";
-import { contratoEntity } from "./contrato";
-import { osEntity } from "./os";
-import { loginEntity } from "./login";
-import { filialEntity } from "./filial";
-import type { EntityClient } from "../core/entity";
+import { boletoEntity } from "./boleto.js";
+import { clienteEntity } from "./cliente.js";
+import { contratoEntity } from "./contrato.js";
+import { osEntity } from "./os.js";
+import { loginEntity } from "./login.js";
+import { filialEntity } from "./filial.js";
+import { planoEntity } from "./plano.js";
+import { atendimentoEntity } from "./atendimento.js";
+import { onuEntity } from "./onu.js";
+import type { EntityClient } from "../core/entity.js";
 
 /**
  * Registry of all entities. Add an entity by declaring it in its own file and
@@ -17,6 +20,9 @@ export const registry = {
   os: osEntity,
   login: loginEntity,
   filial: filialEntity,
+  plano: planoEntity,
+  atendimento: atendimentoEntity,
+  onu: onuEntity,
 } as const;
 
 export type Registry = typeof registry;

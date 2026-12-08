@@ -1,5 +1,5 @@
-import { defineEntity, op } from "../core/entity";
-import { buildGridParam, GridFilter } from "../core/filters";
+import { defineEntity, idAction, op } from "../core/entity.js";
+import { buildGridParam, GridFilter } from "../core/filters.js";
 
 /** Contrato do cliente. Subconjunto útil das 147 colunas de `cliente_contrato`. */
 const contratoRecord = {
@@ -55,5 +55,13 @@ export const contratoEntity = defineEntity({
       toBody: (v) => ({ qtype: "cliente_contrato.id", query: String(v.id), oper: "=" }),
       description: "Obtém um contrato por id.",
     }),
+  },
+  actions: {
+    ativar: idAction("cliente_contrato_ativar_cliente", "id_contrato", "Ativa o contrato."),
+    desbloqueioConfianca: idAction("desbloqueio_confianca", "id", "Desbloqueio de confiança do contrato."),
+    liberarTemporariamente: idAction("liberar_temporario_24722", "get_id", "Libera o acesso do contrato temporariamente."),
+    liberar: idAction("cliente_contrato_15464", "id_contrato", "Libera o acesso manualmente (status de acesso A)."),
+    bloquear: idAction("cliente_contrato_15300", "id_contrato", "Bloqueio manual do acesso (status de acesso CM)."),
+    avisarAtraso: idAction("cliente_contrato_15463", "id_contrato", "Coloca o acesso em financeiro em atraso (status de acesso FA)."),
   },
 });

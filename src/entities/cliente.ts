@@ -1,5 +1,5 @@
-import { defineEntity, op } from "../core/entity";
-import { buildGridParam, GridFilter } from "../core/filters";
+import { defineEntity, op } from "../core/entity.js";
+import { buildGridParam, GridFilter } from "../core/filters.js";
 
 /** Cliente. Subconjunto útil das 165 colunas de `cliente` (parsing permissivo). */
 const clienteRecord = {

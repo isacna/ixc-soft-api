@@ -1,6 +1,5 @@
-import { EntityDef } from "./entity";
-import { fieldsToJsonSchema, JsonSchema } from "./fields";
-import { CRUD_TO_IXCSOFT, CrudOp, IxcRequestOperation } from "./operations";
+import { EntityDef } from "./entity.js";
+import { fieldsToJsonSchema, JsonSchema } from "./fields.js";
 
 /**
  * Runtime descriptor of one operation. `inputSchema`/`outputSchema` are already
@@ -12,7 +11,7 @@ export interface OperationMeta {
   name: string;
   /** table (CRUD) or action path ("get_boleto") */
   path: string;
-  ixcsoft?: IxcRequestOperation;
+  ixcsoft?: "listar";
   description?: string;
   inputSchema: JsonSchema;
   outputSchema?: JsonSchema;
@@ -34,7 +33,7 @@ export function buildMeta(entity: EntityDef): EntityMeta {
       kind: "crud",
       name,
       path: entity.table,
-      ixcsoft: CRUD_TO_IXCSOFT[name as CrudOp],
+      ixcsoft: name === "list" || name === "get" ? "listar" : undefined,
       description: cfg.description,
       inputSchema: fieldsToJsonSchema(cfg.input ?? {}),
     });

@@ -1,9 +1,9 @@
-import { ixcCall, RequestContext } from "./transport";
-import { crudRequest } from "./crud";
-import { validate } from "./fields";
-import { normalizeList, normalizeMutation } from "./normalize";
-import { buildMeta } from "./meta";
-import { ActionDef, CrudOpName, EntityClient, EntityDef, OpConfig } from "./entity";
+import { ixcCall, RequestContext } from "./transport.js";
+import { crudRequest } from "./crud.js";
+import { validate } from "./fields.js";
+import { normalizeList, normalizeMutation } from "./normalize.js";
+import { buildMeta } from "./meta.js";
+import { ActionDef, CrudOpName, EntityClient, EntityDef, OpConfig } from "./entity.js";
 
 /** Builds the runtime namespace client that fulfills {@link EntityClient}. */
 export function createEntityClient<E extends EntityDef<any, any, any>>(

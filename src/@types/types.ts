@@ -1,78 +1,66 @@
-interface Config {
-    url: string,
-    auth: string
-}
+import type { IxcOperator } from "../core/filters.js";
 
-interface Result {
-    registros: string[],
-    total: number,
-}
+export type SortOrder = "asc" | "desc";
 
-type FilterOperator = '=' | '>=' | '>' | '<=' | '<' | 'L' | '!='
-type SortOrder = 'asc' | 'desc'
-
-export type IxcRequestOperation = 'listar' | 'obter' | 'incluir' | 'alterar' | 'deletar';
-
+/** Corpo de um `listar` simples (um único filtro `qtype`/`query`/`oper`). */
 export interface BodyRaw {
-    qtype: string,
-    query?: string,
-    oper: FilterOperator,
-    page?: string,
-    rp?: string,
-    sortname?: string,
-    sortorder?: SortOrder,
+  /** `tabela.coluna`, ex.: "cliente.id" */
+  qtype: string;
+  query?: string;
+  oper: IxcOperator;
+  page?: string;
+  rp?: string;
+  sortname?: string;
+  sortorder?: SortOrder;
+  /** Filtros compostos já serializados (ver `buildGridParam`). */
+  grid_param?: string;
 }
 
-
-export interface IXC_Interface {
-    url: Config;
-    registros: Result[];
-    total: Result;
-    body: BodyRaw
+/** Um filtro do `grid_param`, no formato cru do IXC. */
+export interface FilterParams {
+  /** `tabela.coluna` */
+  TB: string;
+  OP: IxcOperator;
+  P: string;
+  C: "AND" | "OR";
+  G: string;
 }
 
-export interface IXC_Auth {
-    token?: string;
-    username?: string;
-    password?: string;
+export interface ListFilterOptions {
+  page?: number;
+  /** Registros por página. Padrão: 100000 (compatível com versões anteriores). */
+  rp?: number;
+  sortname?: string;
+  sortorder?: SortOrder;
 }
 
-/**
- * Interface for the response of the list method
- * @property {string} status - Status of the request. Can be 'success' or 'error'
- * @property {string} message - Error message
- * @property {unknown[]} registros - Array of objects with the filtered data. Changes for every table requested from IXC
- * @property {number} total - Total number of records
- */
-export interface IxcListResponse {
-    status?: string
-    message?: string
-    registros?: unknown[]
-    total?: number
+export interface IxcListResponse<T = Record<string, unknown>> {
+  /** "success" quando há registros; "error" quando a consulta volta vazia. */
+  status: "success" | "error";
+  total: number;
+  registros: T[];
 }
 
-export interface IxcReadResponse {
-    status?: string;
-    message?: string;
-    registro?: unknown;
+export interface IxcReadResponse<T = Record<string, unknown>> {
+  status: "success" | "error";
+  /** `null` quando o id não existe. */
+  registro: T | null;
 }
 
 export interface IxcMutationResponse {
-    status?: string;
-    type?: string;
-    message?: string;
-    data?: Record<string, unknown>;
+  status?: string;
+  type?: string;
+  message?: string;
+  /** ID do registro criado/alterado, quando o IXC devolve. */
+  id?: string;
+  /** Resposta completa do IXC. */
+  data: Record<string, unknown>;
 }
 
-export interface Return_Auth {
-    token: string;
-}
-
-type ConditionOperator = 'AND' | 'OR'
-export interface FilterParams {
-    TB: string
-    OP: FilterOperator
-    P: string
-    C: ConditionOperator
-    G: string
+export interface IxcActionOptions {
+  method?: "POST" | "PUT" | "DELETE";
+  /** ID do registro, para endpoints no formato `/{endpoint}/{id}`. */
+  id?: string | number;
+  /** Envia o header `ixcsoft: listar` (alguns endpoints de consulta exigem). */
+  listar?: boolean;
 }

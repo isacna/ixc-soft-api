@@ -1,7 +1,6 @@
-import type { FieldsSpec, InferRecord } from "./fields";
-import type { IxcRequestOperation } from "./operations";
-import type { ListResult, MutationResult } from "./normalize";
-import type { EntityMeta } from "./meta";
+import type { FieldsSpec, InferRecord } from "./fields.js";
+import type { ListResult, MutationResult } from "./normalize.js";
+import type { EntityMeta } from "./meta.js";
 
 export type CrudOpName = "list" | "get" | "create" | "update" | "delete";
 
@@ -19,9 +18,9 @@ export interface ActionDef<
 > {
   /** Segment after `/webservice/v1/`, ex.: "get_boleto". */
   path: string;
-  /** Set only if the action needs the CRUD `ixcsoft` header (usually omitted). */
-  ixcsoft?: IxcRequestOperation;
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  /** Só para ações de consulta que exigem o header `ixcsoft: listar`. */
+  ixcsoft?: "listar";
+  method?: "POST" | "PUT" | "DELETE";
   input: I;
   output?: O;
   toBody?: (input: InferRecord<I>) => Record<string, unknown>;
@@ -57,6 +56,21 @@ export function action<const I extends FieldsSpec, const O extends FieldsSpec = 
   config: ActionDef<I, O>
 ): ActionDef<I, O> {
   return config;
+}
+
+const idInput = { id: { type: "number", description: "ID do registro" } } as const;
+
+/**
+ * Ação do tipo "botão" do IXC que recebe só o id do registro. `bodyKey` é o nome
+ * que o endpoint espera para esse id (`id`, `id_contrato`, `get_id`...).
+ */
+export function idAction(path: string, bodyKey: string, description: string): ActionDef<typeof idInput> {
+  return {
+    path,
+    input: idInput,
+    toBody: (v) => ({ [bodyKey]: String(v.id) }),
+    description,
+  };
 }
 
 /**
