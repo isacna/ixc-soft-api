@@ -1,49 +1,121 @@
-import fetch from "node-fetch";
-import { IxcRequestOperation } from "./operations";
+import { assertRecordId, assertResource } from "./config.js";
+import { IxcApiError, IxcError, IxcHttpError, IxcTimeoutError } from "./errors.js";
 
 export interface RequestContext {
-  url: string;
+  /** Base já validada, terminada em `/webservice/v1` (ver `resolveBaseUrl`). */
+  baseUrl: string;
+  /** Valor completo do header `Authorization`. */
   token: string;
-  /** Injectable fetch — for tests or to swap in Node 18+ global fetch later. */
-  fetchImpl?: typeof fetch;
+  timeoutMs: number;
+  maxResponseBytes: number;
+  fetchImpl: typeof fetch;
 }
 
 export interface IxcCallOptions {
-  /** HTTP verb. Defaults to POST (the IXC WebService v1 default). */
-  method?: "GET" | "POST" | "PUT" | "DELETE";
-  /** CRUD op → sets the `ixcsoft` header. OMIT for action endpoints (get_boleto). */
-  ixcsoft?: IxcRequestOperation;
+  /** Padrão POST. O WebService do IXC lê JSON no corpo, então GET não é oferecido. */
+  method?: "POST" | "PUT" | "DELETE";
+  /** `"listar"` para consultas. Inserir/editar/deletar/ações não levam o header. */
+  ixcsoft?: "listar";
+  /** ID do registro, para `PUT/DELETE /{tabela}/{id}`. */
+  id?: string | number;
   body?: unknown;
-  headers?: Record<string, string>;
 }
 
 /**
- * The single HTTP primitive. `path` is arbitrary (`fn_areceber` OR `get_boleto`)
- * and `ixcsoft` is optional — header presence is data, not hardcoded. Both the
- * CRUD helpers and header-less action endpoints build on this.
+ * Único ponto de saída HTTP do SDK. Garante, para toda chamada:
+ * destino restrito ao host configurado, sem seguir redirects (o Authorization
+ * nunca é reenviado a outro endereço), timeout e limite de tamanho da resposta.
  */
 export async function ixcCall<T = unknown>(
   ctx: RequestContext,
-  path: string,
+  resource: string,
   opts: IxcCallOptions = {}
 ): Promise<T> {
+  const path =
+    opts.id === undefined
+      ? assertResource(resource)
+      : `${assertResource(resource)}/${assertRecordId(opts.id)}`;
+  const method = opts.method ?? "POST";
+
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    Accept: "application/json",
     Authorization: ctx.token,
-    ...(opts.ixcsoft ? { ixcsoft: opts.ixcsoft } : {}),
-    ...opts.headers,
   };
+  if (opts.ixcsoft) headers.ixcsoft = opts.ixcsoft;
 
-  const doFetch = ctx.fetchImpl ?? fetch;
-  const response = await doFetch(`${ctx.url}/webservice/v1/${path}`, {
-    method: opts.method ?? "POST",
-    body: JSON.stringify(opts.body ?? {}),
-    headers,
-  });
-
-  if (!response.ok) {
-    throw new Error(`IXC request failed with status ${response.status} for /${path}`);
+  let body: string | undefined;
+  if (method !== "DELETE" || opts.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(opts.body ?? {});
   }
 
-  return (await response.json()) as T;
+  let response: Response;
+  let text: string;
+  try {
+    response = await ctx.fetchImpl(`${ctx.baseUrl}/${path}`, {
+      method,
+      headers,
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(ctx.timeoutMs),
+    });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new IxcHttpError(response.status, path);
+    }
+    text = await readLimited(response, ctx.maxResponseBytes, path);
+  } catch (error) {
+    if (error instanceof IxcError) throw error;
+    if (isTimeout(error)) throw new IxcTimeoutError(path, ctx.timeoutMs);
+    // A causa original fica em `cause`; a mensagem não repete URL nem headers.
+    throw new IxcError(`Falha de rede ao chamar /${path}`, { cause: error });
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new IxcError(`IXC devolveu uma resposta que não é JSON em /${path}`);
+  }
+
+  if (isApiError(parsed)) {
+    const message = parsed.message ?? parsed.mensagem;
+    throw new IxcApiError(path, typeof message === "string" ? message : undefined);
+  }
+  return parsed as T;
+}
+
+function isApiError(value: unknown): value is { message?: unknown; mensagem?: unknown } {
+  return typeof value === "object" && value !== null && (value as { type?: unknown }).type === "error";
+}
+
+function isTimeout(error: unknown): boolean {
+  const name = (error as { name?: unknown } | null)?.name;
+  return name === "TimeoutError" || name === "AbortError";
+}
+
+async function readLimited(response: Response, maxBytes: number, path: string): Promise<string> {
+  const tooLarge = () => new IxcError(`Resposta de /${path} excede o limite de ${maxBytes} bytes`);
+
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw tooLarge();
+  }
+  if (!response.body) return "";
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.byteLength;
+    if (received > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }

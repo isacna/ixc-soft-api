@@ -1,5 +1,5 @@
-import { defineEntity, op } from "../core/entity";
-import { buildGridParam, GridFilter } from "../core/filters";
+import { defineEntity, op } from "../core/entity.js";
+import { buildGridParam, GridFilter } from "../core/filters.js";
 
 /** Ordem de serviço / chamado. Subconjunto útil das 64 colunas de `su_oss_chamado`. */
 const osRecord = {

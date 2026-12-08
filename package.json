@@ -1,32 +1,57 @@
 {
   "name": "api-ixc-soft",
-  "version": "2.3.0",
-  "description": "",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "version": "3.0.0",
+  "description": "SDK TypeScript para o WebService do IXC Soft (IXC Provedor), sem dependências de runtime.",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "AGENTS.md",
+    "SECURITY.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "dev": "ts-node ./src/index.ts",
-    "start": "rimraf ./dist && tsc --watch",
-    "build": "rimraf ./dist && tsc && tsc-alias"
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test",
+    "prepublishOnly": "npm test"
   },
   "keywords": [
     "ixc",
+    "ixcsoft",
+    "ixc-provedor",
     "api-ixc",
-    "modulo-ixc"
+    "modulo-ixc",
+    "isp"
   ],
   "author": "Isac A <isac_na@hotmail.com>",
-  "license": "ISC",
-  "devDependencies": {
-    "@types/node": "^18.14.5",
-    "@types/node-fetch": "^2.6.2",
-    "rimraf": "^4.2.0",
-    "ts-node": "^10.9.1",
-    "ts-node-dev": "^2.0.0",
-    "tsc-alias": "1.8.8",
-    "typescript": "^5.3.2"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isacna/ixc-soft-api.git"
   },
-  "dependencies": {
-    "node-fetch": "^2.6.9"
+  "bugs": {
+    "url": "https://github.com/isacna/ixc-soft-api/issues"
+  },
+  "homepage": "https://github.com/isacna/ixc-soft-api#readme",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
   }
 }

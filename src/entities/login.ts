@@ -1,5 +1,5 @@
-import { defineEntity, op } from "../core/entity";
-import { buildGridParam, GridFilter } from "../core/filters";
+import { defineEntity, idAction, op } from "../core/entity.js";
+import { buildGridParam, GridFilter } from "../core/filters.js";
 
 /**
  * Login / acesso (radius, PPPoE) — tabela `radusuarios`. Subconjunto útil das 114
@@ -63,5 +63,9 @@ export const loginEntity = defineEntity({
       toBody: (v) => ({ qtype: "radusuarios.id", query: String(v.id), oper: "=" }),
       description: "Obtém um login por id.",
     }),
+  },
+  actions: {
+    desconectar: idAction("desconectar_clientes", "id", "Derruba a sessão do login no concentrador."),
+    limparMac: idAction("radusuarios_25452", "get_id", "Limpa o MAC vinculado ao login."),
   },
 });

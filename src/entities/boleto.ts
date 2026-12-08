@@ -1,5 +1,5 @@
-import { action, defineEntity, op } from "../core/entity";
-import { buildGridParam, GridFilter } from "../core/filters";
+import { action, defineEntity, op } from "../core/entity.js";
+import { buildGridParam, GridFilter } from "../core/filters.js";
 
 /**
  * Boletos / contas a receber. Data lives in `fn_areceber` (listagem/obter);
@@ -103,6 +103,32 @@ export const boletoEntity = defineEntity({
         };
       },
       description: "Emite a 2ª via do boleto: PDF em base64 e/ou URL.",
+    }),
+    getPix: action({
+      path: "get_pix",
+      input: { id: { type: "number", description: "ID do título em fn_areceber" } },
+      toBody: (v) => ({ id_areceber: String(v.id) }),
+      output: {
+        qrCode: { type: "string", optional: true, description: "Pix copia e cola (BR Code)" },
+        qrCodeImagem: { type: "string", optional: true, description: "Imagem do QR Code (base64 ou URL), quando disponível" },
+        txid: { type: "string", optional: true },
+      },
+      fromResponse: (raw) => {
+        // Formato documentado: { pix: { dadosPix: {...}, qrCode: { qrcode, imagemQrcode, imagemSrc } }, gateway }
+        const obj = (x: unknown) => (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+        const text = (...values: unknown[]) => values.find((x): x is string => typeof x === "string" && x !== "");
+        const root = obj(raw);
+        const pix = obj(root.pix);
+        const dados = obj(pix.dadosPix);
+        const qr = obj(pix.qrCode);
+        return {
+          ...root,
+          qrCode: text(qr.qrcode, dados.pixCopiaECola),
+          qrCodeImagem: text(qr.imagemQrcode, qr.imagemSrc),
+          txid: text(dados.txid),
+        };
+      },
+      description: "Retorna os dados do Pix (copia e cola) de um título a receber.",
     }),
   },
 });

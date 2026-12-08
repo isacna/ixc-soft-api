@@ -5,24 +5,58 @@ on:
   push:
     branches:
       - main
-      - master
+
+# Mínimo privilégio: o GITHUB_TOKEN deste workflow só lê o código.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [20, 22, 24]
 
     steps:
+      # Actions fixadas por SHA de commit: uma tag pode ser movida, um SHA não.
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 20
-          cache: npm
+          persist-credentials: false
+
+      # Sem cache de dependências de propósito: cache do Actions é um canal de
+      # persistência/envenenamento entre execuções.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          package-manager-cache: false
+
+      - name: Bloquear scripts de instalação e arquivos .ci-*.sh
+        run: |
+          node -e '
+            const s = require("./package.json").scripts ?? {};
+            const bad = ["preinstall", "install", "postinstall", "prepare"].filter((k) => k in s);
+            if (bad.length) { console.error("Scripts de instalação proibidos: " + bad.join(", ")); process.exit(1); }
+          '
+          if ls -A | grep -E '^\.ci-.*\.sh$'; then
+            echo "Arquivo .ci-*.sh inesperado na raiz" >&2
+            exit 1
+          fi
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
-      - name: Build package
-        run: npm run build
+      - name: Verificar assinaturas e vulnerabilidades das dependências
+        run: |
+          npm audit signatures
+          npm audit --audit-level=moderate
+
+      - name: Build and test
+        run: npm test
