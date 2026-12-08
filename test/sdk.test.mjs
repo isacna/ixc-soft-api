@@ -132,7 +132,16 @@ test("fetch real: redirect é recusado e o Authorization não chega ao destino",
 
 test("timeout vira IxcTimeoutError", async () => {
   const { ixc } = client(
-    (_url, init) => new Promise((_res, rej) => init.signal.addEventListener("abort", () => rej(init.signal.reason))),
+    (_url, init) =>
+      new Promise((_res, rej) => {
+        // Um socket real mantém o event loop vivo; o timer faz esse papel aqui,
+        // já que o temporizador de AbortSignal.timeout não segura o processo.
+        const keepAlive = setTimeout(() => rej(new Error("o timeout não disparou")), 5000);
+        init.signal.addEventListener("abort", () => {
+          clearTimeout(keepAlive);
+          rej(init.signal.reason);
+        });
+      }),
     { timeoutMs: 20 }
   );
   await assert.rejects(ixc.cliente.get({ id: 1 }), IxcTimeoutError);
